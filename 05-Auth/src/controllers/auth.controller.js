@@ -15,7 +15,6 @@ export async function register(req,res) {
             "message":"username or email already present"
         })
     }
-
     const hashedpassword=crypto.createHash("sha256").update(password).digest("hex"); 
     const user=await userModel.create({
         username,
@@ -23,21 +22,30 @@ export async function register(req,res) {
         password:hashedpassword
     })
 
-    const token=jwt.sign({
+    const AccessToken=jwt.sign({
         id:user._id,
-    },config.JWT_SECRET,)
+    },config.JWT_SECRET,{expiresIn:"15m"})
+
+    const refreshToken=jwt.sign({
+        id:user._id,
+    },config.JWT_SECRET,{expiresIn:"7d"})
+
+    res.cookie("refreshToken",refreshToken,
+        {
+            httpOnly:true,
+            maxAge:7*24*60*60*1000,
+            secure:true,
+            sameSite:"strict"
+        })
 
     res.status(201).json({
         "message":"new user created",
-        user,token
+        user,AccessToken
     }) 
 }
 
-
-
 export async function getMe(req,res){
     const token=req.headers.authorization?.split(" ")[1];
-
     if(!token){
         return res.status(401).json({
             "message":"user not found"
@@ -54,6 +62,25 @@ export async function getMe(req,res){
             "username":user.username,
             "email":user.email,
         }
+    })
+
+}
+
+
+export async function refreshToken(req,res){
+
+    const refreshToken=req.cookies.refreshToken;
+    if(!refreshToken){
+        return res.status(401).json({message:"Refresh token not found"})
+    }
+    
+    const decoded=jwt.verify(refreshToken,config.JWT_SECRET);
+
+    const AccessToken=jwt.sign({id:decoded.id},config.JWT_SECRET,{expiresIn:"15m"})
+
+    return res.status(200).json({
+        message:"refresh token generated successsfully",
+        AccessToken
     })
 
 }
